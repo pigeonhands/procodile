@@ -61,7 +61,10 @@ impl ProcessHandle {
     /// and shared mappings, so .NET assemblies loaded by CoreCLR (which are
     /// memory-mapped PE files, not OS-loaded libraries) are included.
     pub fn mapped_images(&self) -> Result<Vec<Module>> {
-        let mut images = self.0.mapped_images().map_err(Error::query("mapped images"))?;
+        let mut images = self
+            .0
+            .mapped_images()
+            .map_err(Error::query("mapped images"))?;
         images.sort_by_key(|m| m.base);
         Ok(images)
     }
@@ -117,7 +120,10 @@ mod tests {
         let handle = ProcessHandle::open_current().unwrap();
         let exe = std::env::current_exe().unwrap();
         let name = exe.file_name().unwrap();
-        let image = handle.mapped_image(name).unwrap().expect("own image listed");
+        let image = handle
+            .mapped_image(name)
+            .unwrap()
+            .expect("own image listed");
         assert_eq!(image.path, exe);
     }
 }

@@ -45,11 +45,7 @@ impl ProcessHandle {
     /// Returns the newly loaded [`Module`]. For [`LoadMethod::Loader`] the module is
     /// discoverable via [`ProcessHandle::modules`]; for [`LoadMethod::ManualMap`] it is
     /// tracked by procodile internally.
-    pub fn load_library(
-        &self,
-        path: impl AsRef<Path>,
-        method: LoadMethod,
-    ) -> Result<Module> {
+    pub fn load_library(&self, path: impl AsRef<Path>, method: LoadMethod) -> Result<Module> {
         let path = path.as_ref();
         match method {
             LoadMethod::Loader => self.load_via_loader(path),
@@ -123,8 +119,7 @@ impl ProcessHandle {
     fn load_via_loader(&self, path: &Path) -> Result<Module> {
         let before = self.modules().unwrap_or_default();
 
-        let base = imp::load_library(self, path)
-            .map_err(Error::operation("load library"))?;
+        let base = imp::load_library(self, path).map_err(Error::operation("load library"))?;
 
         let after = self.modules()?;
         if let Some(m) = after.iter().find(|m| m.base == base) {
@@ -132,8 +127,7 @@ impl ProcessHandle {
         }
         let name = path.file_name();
         if let Some(fname) = name {
-            let was_present: std::collections::HashSet<_> =
-                before.iter().map(|m| m.base).collect();
+            let was_present: std::collections::HashSet<_> = before.iter().map(|m| m.base).collect();
             if let Some(m) = after
                 .into_iter()
                 .find(|m| !was_present.contains(&m.base) && m.name == fname)
@@ -151,13 +145,9 @@ impl ProcessHandle {
     }
 
     #[cfg(feature = "inject")]
-    fn map_image_bytes(
-        &self,
-        image: &[u8],
-        hint_name: Option<&std::ffi::OsStr>,
-    ) -> Result<Module> {
-        let (base, size) = imp::map_image(self, image, hint_name)
-            .map_err(Error::operation("map image"))?;
+    fn map_image_bytes(&self, image: &[u8], hint_name: Option<&std::ffi::OsStr>) -> Result<Module> {
+        let (base, size) =
+            imp::map_image(self, image, hint_name).map_err(Error::operation("map image"))?;
 
         let name = hint_name
             .unwrap_or_else(|| std::ffi::OsStr::new("<anonymous>"))

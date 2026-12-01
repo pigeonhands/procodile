@@ -32,13 +32,16 @@ pub(crate) fn load_library(handle: &ProcessHandle, path: &Path) -> io::Result<Ad
     let path_bytes = wide_path.len() * 2;
 
     let remote_path = handle.0.allocate(path_bytes, Protection::READ_WRITE)?;
-    let cleanup = || { let _ = handle.0.free(remote_path); };
-
-    let path_slice = unsafe {
-        std::slice::from_raw_parts(wide_path.as_ptr() as *const u8, path_bytes)
+    let cleanup = || {
+        let _ = handle.0.free(remote_path);
     };
+
+    let path_slice =
+        unsafe { std::slice::from_raw_parts(wide_path.as_ptr() as *const u8, path_bytes) };
     if let Err(e) = handle.0.write_at(remote_path, path_slice).and_then(|n| {
-        if n == path_bytes { Ok(()) } else {
+        if n == path_bytes {
+            Ok(())
+        } else {
             Err(io::Error::new(io::ErrorKind::WriteZero, "short write"))
         }
     }) {
@@ -111,15 +114,13 @@ pub(crate) fn inject_bytes(handle: &ProcessHandle, data: &[u8]) -> io::Result<Ad
         let _ = handle.0.free(addr);
         e
     })?;
-    let _ = handle.0.protect(addr, size, Protection::READ_WRITE | Protection::EXECUTE);
+    let _ = handle
+        .0
+        .protect(addr, size, Protection::READ_WRITE | Protection::EXECUTE);
     Ok(addr)
 }
 
-pub(crate) fn execute_remote(
-    handle: &ProcessHandle,
-    entry: Address,
-    arg: u64,
-) -> io::Result<u64> {
+pub(crate) fn execute_remote(handle: &ProcessHandle, entry: Address, arg: u64) -> io::Result<u64> {
     let thread = unsafe {
         CreateRemoteThread(
             handle.0.raw(),
@@ -205,17 +206,17 @@ pub(crate) fn map_image(
 }
 
 #[cfg(feature = "inject")]
-fn map_image_remote(
-    handle: &ProcessHandle,
-    image: &[u8],
-) -> io::Result<(Address, usize)> {
+fn map_image_remote(handle: &ProcessHandle, image: &[u8]) -> io::Result<(Address, usize)> {
     use pewter::pe::sections::base_relocation::BaseRelocationType;
 
     let pe = pewter::PEImageDef::parse(image)
         .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e.to_string()))?;
 
     if !pe.coff_header.machine.is_64_bit() {
-        return Err(io::Error::new(io::ErrorKind::Unsupported, "only 64-bit PE supported"));
+        return Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "only 64-bit PE supported",
+        ));
     }
 
     let image_base = pe.optional_header.windows_specific_fields.image_base();
@@ -227,20 +228,30 @@ fn map_image_remote(
     let base = handle.0.allocate(size_of_image, Protection::READ_WRITE)?;
     let delta = base.get() as i64 - image_base as i64;
 
-    let free_on_err = |e| { let _ = handle.0.free(base); e };
+    let free_on_err = |e| {
+        let _ = handle.0.free(base);
+        e
+    };
 
     // Copy headers.
-    handle.0.write_at(base, &image[..size_of_headers.min(image.len())])
+    handle
+        .0
+        .write_at(base, &image[..size_of_headers.min(image.len())])
         .map_err(free_on_err)?;
 
     // Copy sections.
     for sec in pe.sections.iter() {
         let raw_size = sec.size_of_raw_data as usize;
         let raw_off = sec.pointer_to_raw_data as usize;
-        if raw_size == 0 || raw_off >= image.len() { continue; }
+        if raw_size == 0 || raw_off >= image.len() {
+            continue;
+        }
         let src_end = (raw_off + raw_size).min(image.len());
         let dst = Address::new(base.get() + sec.virtual_address as usize);
-        handle.0.write_at(dst, &image[raw_off..src_end]).map_err(free_on_err)?;
+        handle
+            .0
+            .write_at(dst, &image[raw_off..src_end])
+            .map_err(free_on_err)?;
     }
 
     // Base relocations.
@@ -248,14 +259,18 @@ fn map_image_remote(
         if let Ok(Some(relocs)) = pe.read_base_relocation_table() {
             for block in relocs.relocations.iter() {
                 for entry in block.table.iter() {
-                    if entry.relocation_type != BaseRelocationType::Dir64 { continue; }
-                    let target = Address::new(
-                        base.get() + block.base_rva as usize + entry.offset as usize,
-                    );
+                    if entry.relocation_type != BaseRelocationType::Dir64 {
+                        continue;
+                    }
+                    let target =
+                        Address::new(base.get() + block.base_rva as usize + entry.offset as usize);
                     let mut val = [0u8; 8];
                     handle.0.read_at(target, &mut val).map_err(free_on_err)?;
                     let patched = (i64::from_le_bytes(val) + delta) as u64;
-                    handle.0.write_at(target, &patched.to_le_bytes()).map_err(free_on_err)?;
+                    handle
+                        .0
+                        .write_at(target, &patched.to_le_bytes())
+                        .map_err(free_on_err)?;
                 }
             }
         }
@@ -266,7 +281,9 @@ fn map_image_remote(
         let modules = handle.modules().unwrap_or_default();
         for entry in imports.entries.iter() {
             let dll_module = modules.iter().find(|m| {
-                m.name.to_string_lossy().eq_ignore_ascii_case(&entry.dll_name)
+                m.name
+                    .to_string_lossy()
+                    .eq_ignore_ascii_case(&entry.dll_name)
             });
 
             let iat_rva = entry.import_directory_table.import_address_table_rva as usize;
@@ -293,7 +310,9 @@ fn map_image_remote(
     for sec in pe.sections.iter() {
         let prot = section_flags_to_protection(sec.characteristics);
         let addr = Address::new(base.get() + sec.virtual_address as usize);
-        let _ = handle.0.protect(addr, (sec.virtual_size() as usize + 0xfff) & !0xfff, prot);
+        let _ = handle
+            .0
+            .protect(addr, (sec.virtual_size() as usize + 0xfff) & !0xfff, prot);
     }
 
     // TLS callbacks.
@@ -321,7 +340,10 @@ fn map_image_local(image: &[u8]) -> io::Result<(Address, usize)> {
         .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e.to_string()))?;
 
     if !pe.coff_header.machine.is_64_bit() {
-        return Err(io::Error::new(io::ErrorKind::Unsupported, "only 64-bit PE supported"));
+        return Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "only 64-bit PE supported",
+        ));
     }
 
     let image_base = pe.optional_header.windows_specific_fields.image_base();
@@ -330,7 +352,12 @@ fn map_image_local(image: &[u8]) -> io::Result<(Address, usize)> {
     let ep_rva = pe.optional_header.standard_fields.address_of_entry_point as usize;
 
     let base_ptr = unsafe {
-        VirtualAlloc(std::ptr::null(), size_of_image, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE)
+        VirtualAlloc(
+            std::ptr::null(),
+            size_of_image,
+            MEM_COMMIT | MEM_RESERVE,
+            PAGE_READWRITE,
+        )
     };
     if base_ptr.is_null() {
         return Err(io::Error::last_os_error());
@@ -346,7 +373,9 @@ fn map_image_local(image: &[u8]) -> io::Result<(Address, usize)> {
     for sec in pe.sections.iter() {
         let raw_size = sec.size_of_raw_data as usize;
         let raw_off = sec.pointer_to_raw_data as usize;
-        if raw_size == 0 || raw_off >= image.len() { continue; }
+        if raw_size == 0 || raw_off >= image.len() {
+            continue;
+        }
         let src_end = (raw_off + raw_size).min(image.len());
         let dst = (base + sec.virtual_address as usize) as *mut u8;
         unsafe { std::ptr::copy_nonoverlapping(image[raw_off..].as_ptr(), dst, src_end - raw_off) };
@@ -357,8 +386,11 @@ fn map_image_local(image: &[u8]) -> io::Result<(Address, usize)> {
         if let Ok(Some(relocs)) = pe.read_base_relocation_table() {
             for block in relocs.relocations.iter() {
                 for entry in block.table.iter() {
-                    if entry.relocation_type != BaseRelocationType::Dir64 { continue; }
-                    let target = (base + block.base_rva as usize + entry.offset as usize) as *mut u64;
+                    if entry.relocation_type != BaseRelocationType::Dir64 {
+                        continue;
+                    }
+                    let target =
+                        (base + block.base_rva as usize + entry.offset as usize) as *mut u64;
                     unsafe {
                         let val = target.read_unaligned();
                         target.write_unaligned((val as i64 + delta) as u64);
@@ -371,7 +403,11 @@ fn map_image_local(image: &[u8]) -> io::Result<(Address, usize)> {
     // Imports — resolve via GetProcAddress in the current process.
     if let Ok(Some(imports)) = pe.read_import_table() {
         for entry in imports.entries.iter() {
-            let dll_name: Vec<u16> = entry.dll_name.encode_utf16().chain(std::iter::once(0)).collect();
+            let dll_name: Vec<u16> = entry
+                .dll_name
+                .encode_utf16()
+                .chain(std::iter::once(0))
+                .collect();
             let hmod = unsafe { GetModuleHandleW(dll_name.as_ptr()) };
 
             let iat_rva = entry.import_directory_table.import_address_table_rva as usize;
@@ -380,13 +416,17 @@ fn map_image_local(image: &[u8]) -> io::Result<(Address, usize)> {
             for row in entry.import_lookup_table.iter() {
                 let sym_addr = match row {
                     pewter::pe::sections::idata::ImportTableRow::Ordinal(ord) => {
-                        if hmod.is_null() { None } else {
+                        if hmod.is_null() {
+                            None
+                        } else {
                             let f = unsafe { GetProcAddress(hmod, *ord as usize as *const _) };
                             f.map(|f| f as u64)
                         }
                     }
                     pewter::pe::sections::idata::ImportTableRow::HintName { name, .. } => {
-                        if hmod.is_null() { None } else {
+                        if hmod.is_null() {
+                            None
+                        } else {
                             let cname = std::ffi::CString::new(name.as_bytes()).ok();
                             cname.and_then(|c| {
                                 let f = unsafe { GetProcAddress(hmod, c.as_ptr() as *const _) };
@@ -419,10 +459,19 @@ fn map_image_local(image: &[u8]) -> io::Result<(Address, usize)> {
             let mut ptr = callbacks_va as *const u64;
             loop {
                 let fn_addr = unsafe { ptr.read_unaligned() };
-                if fn_addr == 0 { break; }
-                type TlsCallback = unsafe extern "system" fn(*mut std::ffi::c_void, u32, *mut std::ffi::c_void);
+                if fn_addr == 0 {
+                    break;
+                }
+                type TlsCallback =
+                    unsafe extern "system" fn(*mut std::ffi::c_void, u32, *mut std::ffi::c_void);
                 let cb: TlsCallback = unsafe { std::mem::transmute(fn_addr) };
-                unsafe { cb(base_ptr, 1 /* DLL_PROCESS_ATTACH */, std::ptr::null_mut()) };
+                unsafe {
+                    cb(
+                        base_ptr,
+                        1, /* DLL_PROCESS_ATTACH */
+                        std::ptr::null_mut(),
+                    )
+                };
                 ptr = unsafe { ptr.add(1) };
             }
         }
@@ -430,7 +479,8 @@ fn map_image_local(image: &[u8]) -> io::Result<(Address, usize)> {
 
     // Entry point — DllMain(hModule, DLL_PROCESS_ATTACH, NULL).
     if ep_rva != 0 {
-        type DllMain = unsafe extern "system" fn(*mut std::ffi::c_void, u32, *mut std::ffi::c_void) -> i32;
+        type DllMain =
+            unsafe extern "system" fn(*mut std::ffi::c_void, u32, *mut std::ffi::c_void) -> i32;
         let entry: DllMain = unsafe { std::mem::transmute(base + ep_rva) };
         unsafe { entry(base_ptr, 1, std::ptr::null_mut()) };
     }
@@ -458,9 +508,15 @@ fn section_flags_to_win_prot(flags: pewter::pe::sections::SectionFlags) -> u32 {
 fn section_flags_to_protection(flags: pewter::pe::sections::SectionFlags) -> Protection {
     use pewter::pe::sections::SectionFlags;
     let mut p = Protection::NONE;
-    if flags.contains(SectionFlags::MEM_READ) { p |= Protection::READ; }
-    if flags.contains(SectionFlags::MEM_WRITE) { p |= Protection::WRITE; }
-    if flags.contains(SectionFlags::MEM_EXECUTE) { p |= Protection::EXECUTE; }
+    if flags.contains(SectionFlags::MEM_READ) {
+        p |= Protection::READ;
+    }
+    if flags.contains(SectionFlags::MEM_WRITE) {
+        p |= Protection::WRITE;
+    }
+    if flags.contains(SectionFlags::MEM_EXECUTE) {
+        p |= Protection::EXECUTE;
+    }
     p
 }
 
@@ -472,14 +528,18 @@ fn run_tls_callbacks(
     delta: i64,
 ) -> io::Result<()> {
     let callbacks_va = (tls.address_of_callbacks as i64 + delta) as usize;
-    if callbacks_va == 0 { return Ok(()); }
+    if callbacks_va == 0 {
+        return Ok(());
+    }
 
     let mut ptr = Address::new(callbacks_va);
     loop {
         let mut fn_va = [0u8; 8];
         handle.0.read_at(ptr, &mut fn_va)?;
         let fn_addr = u64::from_le_bytes(fn_va) as usize;
-        if fn_addr == 0 { break; }
+        if fn_addr == 0 {
+            break;
+        }
         call_remote_thread(handle, Address::new(fn_addr), base)?;
         ptr = Address::new(ptr.get() + 8);
     }
@@ -503,7 +563,11 @@ fn find_export_by_name(handle: &ProcessHandle, mod_base: Address, sym_name: &str
 }
 
 #[cfg(feature = "inject")]
-fn find_export_by_ordinal(handle: &ProcessHandle, mod_base: Address, ordinal: u16) -> Option<usize> {
+fn find_export_by_ordinal(
+    handle: &ProcessHandle,
+    mod_base: Address,
+    ordinal: u16,
+) -> Option<usize> {
     let (_, funcs, _, ordinal_base, base) = read_export_table(handle, mod_base)?;
     let index = (ordinal as usize).checked_sub(ordinal_base as usize)?;
     let fn_rva = *funcs.get(index)? as usize;
@@ -517,14 +581,22 @@ fn read_export_table(
 ) -> Option<(Vec<u32>, Vec<u32>, Vec<u16>, u32, usize)> {
     let mut hdr = vec![0u8; 0x400];
     handle.0.read_at(mod_base, &mut hdr).ok()?;
-    if &hdr[0..2] != b"MZ" { return None; }
+    if &hdr[0..2] != b"MZ" {
+        return None;
+    }
     let e_lfanew = u32::from_le_bytes(hdr[0x3c..0x40].try_into().ok()?) as usize;
-    if e_lfanew + 24 > hdr.len() { return None; }
+    if e_lfanew + 24 > hdr.len() {
+        return None;
+    }
     let opt_off = e_lfanew + 4 + 20;
     let dd_off = opt_off + 112;
-    if dd_off + 8 > hdr.len() { return None; }
+    if dd_off + 8 > hdr.len() {
+        return None;
+    }
     let export_rva = u32::from_le_bytes(hdr[dd_off..dd_off + 4].try_into().ok()?) as usize;
-    if export_rva == 0 { return None; }
+    if export_rva == 0 {
+        return None;
+    }
 
     let export_dir_addr = Address::new(mod_base.get() + export_rva);
     let mut dir = vec![0u8; 40];
@@ -539,7 +611,10 @@ fn read_export_table(
 
     let read_rva_array = |rva: usize, count: usize, elem: usize| -> Option<Vec<u8>> {
         let mut v = vec![0u8; count * elem];
-        handle.0.read_at(Address::new(mod_base.get() + rva), &mut v).ok()?;
+        handle
+            .0
+            .read_at(Address::new(mod_base.get() + rva), &mut v)
+            .ok()?;
         Some(v)
     };
 

@@ -16,27 +16,38 @@ use crate::{Address, ProcessHandle};
 /// Loads a shared library into the target via `dlopen` driven by ptrace.
 pub(crate) fn load_library(handle: &ProcessHandle, path: &Path) -> io::Result<Address> {
     #[cfg(target_arch = "x86_64")]
-    { x86_64::dlopen_inject(handle, path) }
+    {
+        x86_64::dlopen_inject(handle, path)
+    }
     #[cfg(not(target_arch = "x86_64"))]
-    { let _ = (handle, path); Err(io::ErrorKind::Unsupported.into()) }
+    {
+        let _ = (handle, path);
+        Err(io::ErrorKind::Unsupported.into())
+    }
 }
 
 pub(crate) fn inject_bytes(handle: &ProcessHandle, data: &[u8]) -> io::Result<Address> {
     #[cfg(target_arch = "x86_64")]
-    { x86_64::inject_bytes_impl(handle, data) }
+    {
+        x86_64::inject_bytes_impl(handle, data)
+    }
     #[cfg(not(target_arch = "x86_64"))]
-    { let _ = (handle, data); Err(io::ErrorKind::Unsupported.into()) }
+    {
+        let _ = (handle, data);
+        Err(io::ErrorKind::Unsupported.into())
+    }
 }
 
-pub(crate) fn execute_remote(
-    handle: &ProcessHandle,
-    entry: Address,
-    arg: u64,
-) -> io::Result<u64> {
+pub(crate) fn execute_remote(handle: &ProcessHandle, entry: Address, arg: u64) -> io::Result<u64> {
     #[cfg(target_arch = "x86_64")]
-    { x86_64::execute_remote_impl(handle, entry, arg) }
+    {
+        x86_64::execute_remote_impl(handle, entry, arg)
+    }
     #[cfg(not(target_arch = "x86_64"))]
-    { let _ = (handle, entry, arg); Err(io::ErrorKind::Unsupported.into()) }
+    {
+        let _ = (handle, entry, arg);
+        Err(io::ErrorKind::Unsupported.into())
+    }
 }
 
 pub(crate) fn execute_remote_detached(
@@ -45,9 +56,14 @@ pub(crate) fn execute_remote_detached(
     arg: u64,
 ) -> io::Result<()> {
     #[cfg(target_arch = "x86_64")]
-    { x86_64::execute_remote_detached_impl(handle, entry, arg) }
+    {
+        x86_64::execute_remote_detached_impl(handle, entry, arg)
+    }
     #[cfg(not(target_arch = "x86_64"))]
-    { let _ = (handle, entry, arg); Err(io::ErrorKind::Unsupported.into()) }
+    {
+        let _ = (handle, entry, arg);
+        Err(io::ErrorKind::Unsupported.into())
+    }
 }
 
 #[cfg(feature = "inject")]
@@ -65,7 +81,10 @@ pub(crate) fn map_image(
         }
     }
     #[cfg(not(target_arch = "x86_64"))]
-    { let _ = (handle, image); Err(io::ErrorKind::Unsupported.into()) }
+    {
+        let _ = (handle, image);
+        Err(io::ErrorKind::Unsupported.into())
+    }
 }
 
 // ── x86-64 implementation ────────────────────────────────────────────────────
@@ -84,8 +103,8 @@ mod x86_64 {
 
     use std::ffi::c_char;
 
-    use crate::{Address, ProcessHandle};
     use crate::AsInner;
+    use crate::{Address, ProcessHandle};
 
     const RTLD_DEFAULT: *mut std::ffi::c_void = std::ptr::null_mut();
 
@@ -112,7 +131,10 @@ mod x86_64 {
                 unsafe { ptrace(PTRACE_DETACH, pid, 0usize, 0usize) };
                 return Err(io::Error::last_os_error());
             }
-            Ok(PtraceGuard { pid, detached: false })
+            Ok(PtraceGuard {
+                pid,
+                detached: false,
+            })
         }
 
         fn detach(&mut self) -> io::Result<()> {
@@ -128,28 +150,40 @@ mod x86_64 {
 
         fn getregs(&self) -> io::Result<user_regs_struct> {
             let mut regs = MaybeUninit::<user_regs_struct>::uninit();
-            let ret = unsafe {
-                ptrace(PTRACE_GETREGS, self.pid, 0usize, regs.as_mut_ptr() as usize)
-            };
-            if ret == -1 { return Err(io::Error::last_os_error()); }
+            let ret =
+                unsafe { ptrace(PTRACE_GETREGS, self.pid, 0usize, regs.as_mut_ptr() as usize) };
+            if ret == -1 {
+                return Err(io::Error::last_os_error());
+            }
             Ok(unsafe { regs.assume_init() })
         }
 
         fn setregs(&self, regs: &user_regs_struct) -> io::Result<()> {
-            let ret = unsafe {
-                ptrace(PTRACE_SETREGS, self.pid, 0usize, regs as *const _ as usize)
-            };
-            if ret == -1 { Err(io::Error::last_os_error()) } else { Ok(()) }
+            let ret =
+                unsafe { ptrace(PTRACE_SETREGS, self.pid, 0usize, regs as *const _ as usize) };
+            if ret == -1 {
+                Err(io::Error::last_os_error())
+            } else {
+                Ok(())
+            }
         }
 
         fn cont(&self) -> io::Result<()> {
             let ret = unsafe { ptrace(PTRACE_CONT, self.pid, 0usize, 0usize) };
-            if ret == -1 { Err(io::Error::last_os_error()) } else { Ok(()) }
+            if ret == -1 {
+                Err(io::Error::last_os_error())
+            } else {
+                Ok(())
+            }
         }
 
         fn singlestep(&self) -> io::Result<()> {
             let ret = unsafe { ptrace(PTRACE_SINGLESTEP, self.pid, 0usize, 0usize) };
-            if ret == -1 { Err(io::Error::last_os_error()) } else { Ok(()) }
+            if ret == -1 {
+                Err(io::Error::last_os_error())
+            } else {
+                Ok(())
+            }
         }
 
         fn cont_and_wait(&self) -> io::Result<i32> {
@@ -161,7 +195,9 @@ mod x86_64 {
             let mut status = 0i32;
             loop {
                 let ret = unsafe { waitpid(self.pid, &mut status, 0) };
-                if ret == -1 { return Err(io::Error::last_os_error()); }
+                if ret == -1 {
+                    return Err(io::Error::last_os_error());
+                }
                 if libc::WIFSTOPPED(status) || libc::WIFEXITED(status) {
                     return Ok(status);
                 }
@@ -175,7 +211,9 @@ mod x86_64 {
     }
 
     impl Drop for PtraceGuard {
-        fn drop(&mut self) { let _ = self.detach(); }
+        fn drop(&mut self) {
+            let _ = self.detach();
+        }
     }
 
     // ─── remote syscall injection ────────────────────────────────────────────
@@ -229,37 +267,69 @@ mod x86_64 {
 
         tracer.setregs(&regs)?;
         tracer.singlestep_and_wait()?;
+
+        // mprotect returns 0 on success, -errno on failure. Check it: a silently
+        // ignored failure here leaves a segment at the wrong protection and the
+        // init call faults with SEGV_ACCERR instead of a clear error.
+        let ret = tracer.getregs()?.rax;
+        if ret > u64::MAX - 0x1000 {
+            return Err(io::Error::from_raw_os_error(-(ret as i64) as i32));
+        }
         Ok(())
     }
 
     fn find_syscall_insn(handle: &ProcessHandle) -> io::Result<u64> {
         let maps = handle.as_inner().maps()?;
-        let rx = maps
+        let mut candidates: Vec<_> = maps
             .iter()
-            .find(|e| {
-                e.protection.executable()
-                    && e.protection.readable()
-                    && e.path().is_some_and(|p| p.to_string_lossy().contains("libc"))
-            })
-            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no libc rx mapping"))?;
+            .filter(|e| e.protection.executable() && e.protection.readable())
+            .collect();
+        // Scan the real C library first (its text is dense with syscalls), then
+        // any other executable mapping — we only need one `0f 05` to borrow.
+        // A bare substring like "libc" also matches libcap/libcrypt, which load
+        // first in some sandboxes and have no syscall in the scanned window, so
+        // match glibc's name precisely and fall back rather than giving up.
+        candidates.sort_by_key(|e| {
+            let is_libc = e.path().is_some_and(|p| {
+                let s = p.to_string_lossy();
+                s.contains("libc.so") || s.contains("/libc-")
+            });
+            !is_libc
+        });
 
-        let scan_len = (rx.end - rx.start).min(4 * 1024 * 1024);
-        let mut buf = vec![0u8; scan_len];
-        handle.as_inner().mem.read_at(&mut buf, rx.start as u64)?;
-        for i in 0..buf.len().saturating_sub(1) {
-            if buf[i] == 0x0f && buf[i + 1] == 0x05 {
+        for rx in candidates {
+            let scan_len = (rx.end - rx.start).min(4 * 1024 * 1024);
+            let mut buf = vec![0u8; scan_len];
+            if handle
+                .as_inner()
+                .mem
+                .read_at(&mut buf, rx.start as u64)
+                .is_err()
+            {
+                continue;
+            }
+            if let Some(i) = buf.windows(2).position(|w| w == [0x0f, 0x05]) {
                 return Ok(rx.start as u64 + i as u64);
             }
         }
-        Err(io::Error::new(io::ErrorKind::NotFound, "syscall insn not found in libc"))
+        Err(io::Error::new(
+            io::ErrorKind::NotFound,
+            "no syscall instruction found in any executable mapping",
+        ))
     }
 
     #[cfg(feature = "inject")]
     fn elf_flags_to_prot(flags: u32) -> i32 {
         let mut p = libc::PROT_NONE;
-        if flags & 4 != 0 { p |= libc::PROT_READ; }
-        if flags & 2 != 0 { p |= libc::PROT_WRITE; }
-        if flags & 1 != 0 { p |= libc::PROT_EXEC; }
+        if flags & 4 != 0 {
+            p |= libc::PROT_READ;
+        }
+        if flags & 2 != 0 {
+            p |= libc::PROT_WRITE;
+        }
+        if flags & 1 != 0 {
+            p |= libc::PROT_EXEC;
+        }
         p
     }
 
@@ -310,7 +380,10 @@ mod x86_64 {
         regs.r9 = args[5];
         regs.rsp = ret_addr;
         regs.rsp -= 8;
-        handle.as_inner().mem.write_at(&ret_addr.to_le_bytes(), regs.rsp)?;
+        handle
+            .as_inner()
+            .mem
+            .write_at(&ret_addr.to_le_bytes(), regs.rsp)?;
 
         tracer.setregs(&regs)?;
         let status = tracer.cont_and_wait()?;
@@ -349,9 +422,10 @@ mod x86_64 {
             })?;
         let target_libc_base = target_libc.start as u64;
         let libc_path = target_libc.path().unwrap();
+        let pid = handle.as_inner().pid() as pid_t;
 
-        let offset = resolve_local_sym(&libc_path, "__libc_dlopen_mode")?
-            .or_else(|| resolve_local_sym(&libc_path, "dlopen").ok().flatten())
+        let offset = resolve_local_sym(pid, &libc_path, "__libc_dlopen_mode")?
+            .or_else(|| resolve_local_sym(pid, &libc_path, "dlopen").ok().flatten())
             .ok_or_else(|| {
                 io::Error::new(io::ErrorKind::NotFound, "dlopen symbol not found in libc")
             })?;
@@ -359,29 +433,88 @@ mod x86_64 {
         Ok(target_libc_base + offset)
     }
 
+    /// Find `dlsym` in the target's libc (for resolving manual-map imports that
+    /// the file-based lookup can't — IFUNCs, versioned symbols).
+    fn resolve_dlsym(handle: &ProcessHandle) -> io::Result<u64> {
+        let target_maps = handle.as_inner().maps()?;
+        let target_libc = target_maps
+            .iter()
+            .find(|e| {
+                e.path().is_some_and(|p| {
+                    let s = p.to_string_lossy();
+                    s.contains("/libc.so") || s.contains("/libc-")
+                })
+            })
+            .ok_or_else(|| {
+                io::Error::new(io::ErrorKind::NotFound, "libc not found in target maps")
+            })?;
+        let base = target_libc.start as u64;
+        let libc_path = target_libc.path().unwrap();
+        let pid = handle.as_inner().pid() as pid_t;
+        let offset = resolve_local_sym(pid, &libc_path, "dlsym")?
+            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "dlsym not found in libc"))?;
+        Ok(base + offset)
+    }
+
+    /// Resolve `name` in the target via `dlsym(RTLD_DEFAULT, name)`. Handles
+    /// STT_GNU_IFUNC and versioned symbols (which reading the ELF file can't),
+    /// at the cost of a remote call — used as a fallback for manual-map imports.
+    fn remote_dlsym(
+        handle: &ProcessHandle,
+        tracer: &PtraceGuard,
+        saved: &user_regs_struct,
+        dlsym_addr: u64,
+        name: &str,
+    ) -> Option<u64> {
+        let mut bytes = name.as_bytes().to_vec();
+        bytes.push(0);
+        let size = (bytes.len() + 0xfff) & !0xfff;
+        let scratch = remote_mmap(
+            handle,
+            tracer,
+            saved,
+            size,
+            libc::PROT_READ | libc::PROT_WRITE,
+        )
+        .ok()?;
+        handle.as_inner().mem.write_at(&bytes, scratch).ok()?;
+        // RTLD_DEFAULT (null handle) searches the target's global symbol scope.
+        let args = [0u64, scratch, 0, 0, 0, 0];
+        let ret = remote_call(handle, tracer, saved, scratch, dlsym_addr, &args).ok()?;
+        (ret != 0).then_some(ret)
+    }
+
+    /// Read a target module's file as the TARGET sees it — via /proc/<pid>/root
+    /// so a sandboxed path (e.g. Steam pressure-vessel's /run/host/...) resolves
+    /// to the right file, falling back to the injector's own filesystem view.
+    fn read_target_module(pid: pid_t, path: &std::path::Path) -> io::Result<Vec<u8>> {
+        std::fs::read(format!("/proc/{pid}/root{}", path.to_string_lossy()))
+            .or_else(|_| std::fs::read(path))
+    }
+
     fn resolve_local_sym(
+        pid: pid_t,
         lib_path: &std::path::Path,
         sym_name: &str,
     ) -> io::Result<Option<u64>> {
-        let data = std::fs::read(lib_path)?;
+        let data = read_target_module(pid, lib_path)?;
         if data.len() < 64 || &data[0..4] != b"\x7fELF" || data[4] != 2 {
             return Ok(None);
         }
 
-        let read_u16 = |off: usize| -> u16 {
-            u16::from_le_bytes(data[off..off + 2].try_into().unwrap())
-        };
-        let read_u32 = |off: usize| -> u32 {
-            u32::from_le_bytes(data[off..off + 4].try_into().unwrap())
-        };
-        let read_u64 = |off: usize| -> u64 {
-            u64::from_le_bytes(data[off..off + 8].try_into().unwrap())
-        };
+        let read_u16 =
+            |off: usize| -> u16 { u16::from_le_bytes(data[off..off + 2].try_into().unwrap()) };
+        let read_u32 =
+            |off: usize| -> u32 { u32::from_le_bytes(data[off..off + 4].try_into().unwrap()) };
+        let read_u64 =
+            |off: usize| -> u64 { u64::from_le_bytes(data[off..off + 8].try_into().unwrap()) };
 
         let shoff = read_u64(0x28) as usize;
         let shentsize = read_u16(0x3a) as usize;
         let shnum = read_u16(0x3c) as usize;
-        if shoff == 0 || shnum == 0 { return Ok(None); }
+        if shoff == 0 || shnum == 0 {
+            return Ok(None);
+        }
 
         let mut dynsym_off = 0usize;
         let mut dynsym_size = 0usize;
@@ -389,7 +522,9 @@ mod x86_64 {
 
         for i in 0..shnum {
             let base = shoff + i * shentsize;
-            if base + shentsize > data.len() { break; }
+            if base + shentsize > data.len() {
+                break;
+            }
             if read_u32(base + 0x4) == 11 {
                 dynsym_off = read_u64(base + 0x18) as usize;
                 dynsym_size = read_u64(base + 0x20) as usize;
@@ -400,15 +535,21 @@ mod x86_64 {
                 }
             }
         }
-        if dynsym_off == 0 || dynstr_off == 0 { return Ok(None); }
+        if dynsym_off == 0 || dynstr_off == 0 {
+            return Ok(None);
+        }
 
         let count = dynsym_size / 24;
         for i in 0..count {
             let base = dynsym_off + i * 24;
-            if base + 24 > data.len() { break; }
+            if base + 24 > data.len() {
+                break;
+            }
             let st_name = read_u32(base) as usize;
             let st_value = read_u64(base + 0x8);
-            if st_value == 0 { continue; }
+            if st_value == 0 {
+                continue;
+            }
             let name_off = dynstr_off + st_name;
             let name_end = data[name_off..]
                 .iter()
@@ -426,11 +567,26 @@ mod x86_64 {
 
     pub(super) fn dlopen_inject(handle: &ProcessHandle, path: &Path) -> io::Result<Address> {
         let pid = handle.as_inner().pid() as pid_t;
+
+        // The target may be sandboxed (e.g. Steam's pressure-vessel), where our
+        // host path for the library isn't in the target's filesystem view, so
+        // dlopen(host_path) fails with ENOENT. Stage a copy into the target's
+        // /tmp via /proc/<pid>/root and dlopen *that* path; fall back to the host
+        // path for an unsandboxed target.
+        let soname = path.file_name().ok_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidInput, "library path has no file name")
+        })?;
+        let tmp_dir = std::path::PathBuf::from(format!("/proc/{pid}/root/tmp"));
+        let dlopen_path = match std::fs::copy(path, tmp_dir.join(soname)) {
+            Ok(_) => std::path::Path::new("/tmp").join(soname),
+            Err(_) => path.to_path_buf(),
+        };
+
         let mut tracer = PtraceGuard::attach(pid)?;
         let saved = tracer.getregs()?;
 
         let path_bytes = {
-            let s = path.as_os_str().as_encoded_bytes();
+            let s = dlopen_path.as_os_str().as_encoded_bytes();
             let mut v = s.to_vec();
             v.push(0);
             v
@@ -459,18 +615,22 @@ mod x86_64 {
         }
 
         let after_maps = handle.as_inner().maps()?;
-        let lib_path = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());
+        let soname_str = soname.to_string_lossy().into_owned();
         let base = after_maps
             .iter()
             .filter(|e| {
                 e.path().is_some_and(|p| {
-                    std::fs::canonicalize(&p).ok().as_deref() == Some(lib_path.as_path())
+                    p.file_name().map(|n| n.to_string_lossy()).as_deref()
+                        == Some(soname_str.as_str())
                 })
             })
             .map(|e| e.start)
             .min()
             .ok_or_else(|| {
-                io::Error::new(io::ErrorKind::NotFound, "new module not found in maps after dlopen")
+                io::Error::new(
+                    io::ErrorKind::NotFound,
+                    "new module not found in maps after dlopen",
+                )
             })?;
 
         Ok(Address::new(base))
@@ -478,17 +638,17 @@ mod x86_64 {
 
     // ─── low-level primitives ────────────────────────────────────────────────
 
-    pub(super) fn inject_bytes_impl(
-        handle: &ProcessHandle,
-        data: &[u8],
-    ) -> io::Result<Address> {
+    pub(super) fn inject_bytes_impl(handle: &ProcessHandle, data: &[u8]) -> io::Result<Address> {
         let pid = handle.as_inner().pid() as pid_t;
         let mut tracer = PtraceGuard::attach(pid)?;
         let saved = tracer.getregs()?;
 
         let size = (data.len() + 0xfff) & !0xfff;
         let addr = remote_mmap(
-            handle, &tracer, &saved, size,
+            handle,
+            &tracer,
+            &saved,
+            size,
             libc::PROT_READ | libc::PROT_WRITE | libc::PROT_EXEC,
         )?;
         handle.as_inner().mem.write_at(data, addr)?;
@@ -508,7 +668,10 @@ mod x86_64 {
         let saved = tracer.getregs()?;
 
         let scratch = remote_mmap(
-            handle, &tracer, &saved, 4096,
+            handle,
+            &tracer,
+            &saved,
+            4096,
             libc::PROT_READ | libc::PROT_WRITE | libc::PROT_EXEC,
         )?;
         let args = [arg, 0, 0, 0, 0, 0];
@@ -530,7 +693,10 @@ mod x86_64 {
 
         // Two pages: first holds the pthread_t, second is remote_call scratch.
         let alloc = remote_mmap(
-            handle, &tracer, &saved, 8192,
+            handle,
+            &tracer,
+            &saved,
+            8192,
             libc::PROT_READ | libc::PROT_WRITE | libc::PROT_EXEC,
         )?;
         let tid_slot = alloc;
@@ -567,11 +733,13 @@ mod x86_64 {
         let candidates = ["/libpthread", "/libc.so", "/libc-"];
         for pattern in &candidates {
             if let Some(entry) = target_maps.iter().find(|e| {
-                e.path().is_some_and(|p| p.to_string_lossy().contains(pattern))
+                e.path()
+                    .is_some_and(|p| p.to_string_lossy().contains(pattern))
             }) {
                 let base = entry.start as u64;
                 let path = entry.path().unwrap();
-                if let Ok(Some(offset)) = resolve_local_sym(&path, name) {
+                let pid = handle.as_inner().pid() as pid_t;
+                if let Ok(Some(offset)) = resolve_local_sym(pid, &path, name) {
                     return Ok(base + offset);
                 }
             }
@@ -585,31 +753,42 @@ mod x86_64 {
     // ─── ELF manual mapping (requires `inject` feature / pewter) ─────────────
 
     #[cfg(feature = "inject")]
-    pub(super) fn elf_map(
-        handle: &ProcessHandle,
-        image: &[u8],
-    ) -> io::Result<(Address, usize)> {
+    pub(super) fn elf_map(handle: &ProcessHandle, image: &[u8]) -> io::Result<(Address, usize)> {
         use pewter::elf::{ElfFile, SegmentType};
 
         let elf = ElfFile::parse(image)
             .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e.to_string()))?;
 
         if !elf.is_64() {
-            return Err(io::Error::new(io::ErrorKind::Unsupported, "32-bit ELF not supported"));
+            return Err(io::Error::new(
+                io::ErrorKind::Unsupported,
+                "32-bit ELF not supported",
+            ));
         }
 
-        let load_segs: Vec<_> = elf.program_headers.iter()
+        let load_segs: Vec<_> = elf
+            .program_headers
+            .iter()
             .filter(|p| p.segment_type == SegmentType::Load)
             .collect();
         if load_segs.is_empty() {
-            return Err(io::Error::new(io::ErrorKind::InvalidData, "no PT_LOAD segments"));
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "no PT_LOAD segments",
+            ));
         }
 
-        let dyn_seg = elf.program_headers.iter()
+        let dyn_seg = elf
+            .program_headers
+            .iter()
             .find(|p| p.segment_type == SegmentType::Dynamic);
 
         let base_vaddr = load_segs.iter().map(|s| s.vaddr).min().unwrap();
-        let top_vaddr = load_segs.iter().map(|s| s.vaddr + s.memory_size).max().unwrap();
+        let top_vaddr = load_segs
+            .iter()
+            .map(|s| s.vaddr + s.memory_size)
+            .max()
+            .unwrap();
         let total_size = (top_vaddr - base_vaddr) as usize;
         let aligned_size = (total_size + 0xfff) & !0xfff;
 
@@ -618,7 +797,10 @@ mod x86_64 {
         let saved = tracer.getregs()?;
 
         let mapped_base = remote_mmap(
-            handle, &tracer, &saved, aligned_size,
+            handle,
+            &tracer,
+            &saved,
+            aligned_size,
             libc::PROT_READ | libc::PROT_WRITE,
         )?;
         let delta = mapped_base - base_vaddr;
@@ -628,50 +810,95 @@ mod x86_64 {
             let off = seg.offset as usize;
             let fsz = seg.file_size as usize;
             if fsz > 0 && off + fsz <= image.len() {
-                handle.as_inner().mem.write_at(&image[off..off + fsz], seg.vaddr + delta)?;
+                handle
+                    .as_inner()
+                    .mem
+                    .write_at(&image[off..off + fsz], seg.vaddr + delta)?;
             }
         }
 
         // Relocations via pewter.
         let relative_type = elf.header.machine.relative_relocation_type();
         let absolute_types = elf.header.machine.absolute_relocation_types();
+        // dlsym in the target, for imports the file-based lookup can't resolve
+        // (IFUNCs like memset/strlen, versioned symbols). Optional: a static
+        // target may have no dlsym, in which case only file resolution is used.
+        let dlsym_addr = resolve_dlsym(handle).ok();
         if let Ok(relocations) = elf.relocations() {
+            let symbols = elf
+                .symbols()
+                .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e.to_string()))?;
+            let dynsyms: Vec<_> = symbols.iter().filter(|s| s.dynamic).collect();
             for r in &relocations {
                 let addend = r.addend.unwrap_or(0) as u64;
                 if Some(r.relocation_type) == relative_type {
                     // R_X86_64_RELATIVE: value = base + addend
                     let val = (mapped_base as i64 + addend as i64) as u64;
-                    handle.as_inner().mem.write_at(&val.to_le_bytes(), r.offset + delta)?;
+                    handle
+                        .as_inner()
+                        .mem
+                        .write_at(&val.to_le_bytes(), r.offset + delta)?;
                 } else if absolute_types.contains(&r.relocation_type) {
-                    // GLOB_DAT / JUMP_SLOT — resolve from target's loaded modules.
-                    let symbols = elf.symbols()
-                        .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e.to_string()))?;
-                    let dynsyms: Vec<_> = symbols.iter().filter(|s| s.dynamic).collect();
-                    if let Some(sym) = dynsyms.get(r.symbol as usize)
-                        && let Some(addr) = find_export_in_target(handle, sym.name)
-                    {
-                        handle.as_inner().mem.write_at(&addr.to_le_bytes(), r.offset + delta)?;
+                    // GLOB_DAT / JUMP_SLOT — resolve against the target's loaded
+                    // modules (regular symbols), falling back to the target's
+                    // dlsym for IFUNC/versioned imports it can't match by file.
+                    if let Some(sym) = dynsyms.get(r.symbol as usize) {
+                        let resolved = find_export_in_target(handle, sym.name).or_else(|| {
+                            dlsym_addr
+                                .and_then(|d| remote_dlsym(handle, &tracer, &saved, d, sym.name))
+                        });
+                        if let Some(addr) = resolved.filter(|&a| a != 0) {
+                            handle
+                                .as_inner()
+                                .mem
+                                .write_at(&addr.to_le_bytes(), r.offset + delta)?;
+                        }
                     }
                 }
             }
         }
 
-        // Segment protections.
+        // Segment protections. mprotect needs a page-aligned base, but a
+        // segment's vaddr is only congruent to its file offset mod a page (e.g.
+        // an exec segment at vaddr ...890) — round the range out to whole pages,
+        // or mprotect fails with EINVAL and the segment keeps the mapping's
+        // initial RW (non-exec), so running its init faults with SEGV_ACCERR.
+        // Segments are visited in vaddr order, so a shared boundary page ends up
+        // with the later (more permissive) segment's protection, as ld.so does.
         for seg in &load_segs {
-            let addr = seg.vaddr + delta;
-            let size = ((seg.memory_size as usize + 0xfff) & !0xfff) as u64;
-            let _ = remote_mprotect(handle, &tracer, &saved, addr, size, seg.flags.bits());
+            let start = (seg.vaddr + delta) & !0xfffu64;
+            let end = (seg.vaddr + delta + seg.memory_size + 0xfff) & !0xfffu64;
+            remote_mprotect(
+                handle,
+                &tracer,
+                &saved,
+                start,
+                end - start,
+                seg.flags.bits(),
+            )?;
         }
 
         // Scratch page for init calls.
         let scratch = remote_mmap(
-            handle, &tracer, &saved, 4096,
+            handle,
+            &tracer,
+            &saved,
+            4096,
             libc::PROT_READ | libc::PROT_WRITE | libc::PROT_EXEC,
         )?;
 
         // Call DT_INIT and DT_INIT_ARRAY.
         if let Some(dyn_ph) = dyn_seg {
-            call_init(handle, &tracer, &saved, image, &elf, delta, dyn_ph.vaddr, scratch)?;
+            call_init(
+                handle,
+                &tracer,
+                &saved,
+                image,
+                &elf,
+                delta,
+                dyn_ph.vaddr,
+                scratch,
+            )?;
         }
 
         tracer.setregs(&saved)?;
@@ -690,21 +917,35 @@ mod x86_64 {
             .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e.to_string()))?;
 
         if !elf.is_64() {
-            return Err(io::Error::new(io::ErrorKind::Unsupported, "32-bit ELF not supported"));
+            return Err(io::Error::new(
+                io::ErrorKind::Unsupported,
+                "32-bit ELF not supported",
+            ));
         }
 
-        let load_segs: Vec<_> = elf.program_headers.iter()
+        let load_segs: Vec<_> = elf
+            .program_headers
+            .iter()
             .filter(|p| p.segment_type == SegmentType::Load)
             .collect();
         if load_segs.is_empty() {
-            return Err(io::Error::new(io::ErrorKind::InvalidData, "no PT_LOAD segments"));
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "no PT_LOAD segments",
+            ));
         }
 
-        let dyn_seg = elf.program_headers.iter()
+        let dyn_seg = elf
+            .program_headers
+            .iter()
             .find(|p| p.segment_type == SegmentType::Dynamic);
 
         let base_vaddr = load_segs.iter().map(|s| s.vaddr).min().unwrap();
-        let top_vaddr = load_segs.iter().map(|s| s.vaddr + s.memory_size).max().unwrap();
+        let top_vaddr = load_segs
+            .iter()
+            .map(|s| s.vaddr + s.memory_size)
+            .max()
+            .unwrap();
         let total_size = (top_vaddr - base_vaddr) as usize;
         let aligned_size = (total_size + 0xfff) & !0xfff;
 
@@ -743,7 +984,8 @@ mod x86_64 {
                     let dst = (r.offset + delta) as *mut u64;
                     unsafe { dst.write_unaligned(val) };
                 } else if absolute_types.contains(&r.relocation_type) {
-                    let symbols = elf.symbols()
+                    let symbols = elf
+                        .symbols()
                         .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e.to_string()))?;
                     let dynsyms: Vec<_> = symbols.iter().filter(|s| s.dynamic).collect();
                     if let Some(sym) = dynsyms.get(r.symbol as usize) {
@@ -757,10 +999,16 @@ mod x86_64 {
         }
 
         for seg in &load_segs {
-            let addr = (seg.vaddr + delta) as *mut libc::c_void;
-            let size = (seg.memory_size as usize + 0xfff) & !0xfff;
+            // Page-align the range (see elf_map): an unaligned mprotect base
+            // fails with EINVAL and leaves the segment non-executable.
+            let start = (seg.vaddr + delta) & !0xfffu64;
+            let end = (seg.vaddr + delta + seg.memory_size + 0xfff) & !0xfffu64;
             let prot = elf_flags_to_prot(seg.flags.bits());
-            unsafe { libc::mprotect(addr, size, prot) };
+            let ret =
+                unsafe { libc::mprotect(start as *mut libc::c_void, (end - start) as usize, prot) };
+            if ret != 0 {
+                return Err(io::Error::last_os_error());
+            }
         }
 
         if let Some(dyn_ph) = dyn_seg {
@@ -774,7 +1022,11 @@ mod x86_64 {
     fn resolve_local_symbol(name: &str) -> Option<u64> {
         let name = std::ffi::CString::new(name).ok()?;
         let addr = unsafe { dlsym(RTLD_DEFAULT, name.as_ptr()) };
-        if addr.is_null() { None } else { Some(addr as u64) }
+        if addr.is_null() {
+            None
+        } else {
+            Some(addr as u64)
+        }
     }
 
     #[cfg(feature = "inject")]
@@ -799,7 +1051,9 @@ mod x86_64 {
 
         let mut off = dyn_off;
         loop {
-            if off + 16 > data.len() { break; }
+            if off + 16 > data.len() {
+                break;
+            }
             let d_tag = u64::from_le_bytes(data[off..off + 8].try_into().unwrap());
             let d_val = u64::from_le_bytes(data[off + 8..off + 16].try_into().unwrap());
             off += 16;
@@ -843,28 +1097,63 @@ mod x86_64 {
         let maps = handle.as_inner().maps().ok()?;
         let mut seen_paths: std::collections::HashSet<String> = Default::default();
         for entry in &maps {
-            let path = entry.path()?;
+            // Skip anonymous mappings (heap, stack, manual-mapped regions). Using
+            // `?` here was a bug: it aborted the whole search at the first pathless
+            // mapping, so libc was never reached and every import resolved to 0.
+            let Some(path) = entry.path() else {
+                continue;
+            };
             let path_s = path.to_string_lossy().into_owned();
-            if !seen_paths.insert(path_s.clone()) { continue; }
-            if path_s.starts_with('[') { continue; }
+            if !seen_paths.insert(path_s.clone()) {
+                continue;
+            }
+            if path_s.starts_with('[') {
+                continue;
+            }
 
-            let Ok(data) = std::fs::read(&path) else { continue };
-            if !ElfFile::is_elf(&data) { continue; }
-            let Ok(elf) = ElfFile::parse(&data) else { continue };
+            // Read the module via /proc/<pid>/root so a sandboxed path (e.g. the
+            // Steam pressure-vessel's /run/host/...) resolves to the file the
+            // TARGET sees, not the injector's own filesystem view — otherwise
+            // every import (malloc, ...) is left unresolved and the mapped code
+            // calls through a null GOT entry. Falls back to the direct path.
+            let pid = handle.as_inner().pid();
+            let Ok(data) = std::fs::read(format!("/proc/{pid}/root{path_s}"))
+                .or_else(|_| std::fs::read(&path))
+            else {
+                continue;
+            };
+            if !ElfFile::is_elf(&data) {
+                continue;
+            }
+            let Ok(elf) = ElfFile::parse(&data) else {
+                continue;
+            };
 
             let Ok(symbols) = elf.symbols() else { continue };
             for sym in &symbols {
-                if !sym.dynamic || sym.name != sym_name || sym.value == 0 { continue; }
-                if !sym.is_defined() { continue; }
-                if !matches!(sym.binding(), Some(SymbolBinding::Global | SymbolBinding::Weak)) {
+                if !sym.dynamic || sym.name != sym_name || sym.value == 0 {
                     continue;
                 }
-                if !matches!(sym.symbol_type(), Some(SymbolType::Func | SymbolType::Object)) {
+                if !sym.is_defined() {
+                    continue;
+                }
+                if !matches!(
+                    sym.binding(),
+                    Some(SymbolBinding::Global | SymbolBinding::Weak)
+                ) {
+                    continue;
+                }
+                if !matches!(
+                    sym.symbol_type(),
+                    Some(SymbolType::Func | SymbolType::Object)
+                ) {
                     continue;
                 }
 
                 let runtime_base = entry.start as u64;
-                let file_base_vaddr = elf.program_headers.iter()
+                let file_base_vaddr = elf
+                    .program_headers
+                    .iter()
                     .filter(|p| p.segment_type == SegmentType::Load)
                     .map(|p| p.vaddr)
                     .min()
@@ -904,7 +1193,9 @@ mod x86_64 {
 
         let mut off = dyn_off;
         loop {
-            if off + 16 > data.len() { break; }
+            if off + 16 > data.len() {
+                break;
+            }
             let d_tag = u64::from_le_bytes(data[off..off + 8].try_into().unwrap());
             let d_val = u64::from_le_bytes(data[off + 8..off + 16].try_into().unwrap());
             off += 16;

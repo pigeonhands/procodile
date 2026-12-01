@@ -19,7 +19,7 @@
 
 use facet::{Facet, Shape};
 
-use crate::{Module, Region, LoadMethod, scan::ValueType};
+use crate::{LoadMethod, Module, Region, scan::ValueType};
 
 /// The shapes of procodile's entry-point types. Walk each shape's fields and
 /// variants to reach every reflected type in the crate.

@@ -16,8 +16,8 @@ use windows_sys::Win32::System::Memory::{
 };
 use windows_sys::Win32::System::ProcessStatus::GetMappedFileNameW;
 
-use super::process::Handle;
 use super::cvt;
+use super::process::Handle;
 use crate::Address;
 use crate::module::Module;
 
@@ -93,10 +93,7 @@ impl Handle {
                     if let Some(path) = self.mapped_file_name(base) {
                         let size = self.image_span(base, &mbi);
                         modules.push(Module {
-                            name: path
-                                .file_name()
-                                .unwrap_or_default()
-                                .to_owned(),
+                            name: path.file_name().unwrap_or_default().to_owned(),
                             base: Address::new(base),
                             size,
                             path,
@@ -122,7 +119,12 @@ impl Handle {
     fn mapped_file_name(&self, address: usize) -> Option<PathBuf> {
         let mut buf = [0u16; 512];
         let len = unsafe {
-            GetMappedFileNameW(self.raw(), address as *const _, buf.as_mut_ptr(), buf.len() as u32)
+            GetMappedFileNameW(
+                self.raw(),
+                address as *const _,
+                buf.as_mut_ptr(),
+                buf.len() as u32,
+            )
         };
         if len == 0 {
             return None;

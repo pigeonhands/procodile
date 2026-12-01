@@ -38,8 +38,8 @@ fn roots_are_exposed() {
     let roots = procodile::reflect::roots();
     assert_eq!(roots.len(), 4);
     let names: Vec<&str> = roots.iter().map(|s| s.type_identifier).collect();
-    assert!(names.contains(&"Region"),    "Region not in roots");
-    assert!(names.contains(&"Module"),    "Module not in roots");
+    assert!(names.contains(&"Region"), "Region not in roots");
+    assert!(names.contains(&"Module"), "Module not in roots");
     assert!(names.contains(&"ValueType"), "ValueType not in roots");
     assert!(names.contains(&"LoadMethod"), "LoadMethod not in roots");
 }
