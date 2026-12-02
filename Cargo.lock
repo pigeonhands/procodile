@@ -1185,9 +1185,9 @@ dependencies = [
 
 [[package]]
 name = "pewter"
-version = "0.0.12"
+version = "0.0.13"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e8c407d4008a397dc3331fda3f7d8c0bdb868351aefcf0bad6212dbc8ae4b0e8"
+checksum = "e6246c4b6092ee048a456c0eaf913f470c00e0e322398565b1999eaf51a88170"
 dependencies = [
  "bitflags 2.13.2",
  "facet",
@@ -1281,7 +1281,7 @@ dependencies = [
 
 [[package]]
 name = "procodile"
-version = "0.3.5"
+version = "0.3.6"
 dependencies = [
  "facet",
  "libc",
@@ -1292,7 +1292,7 @@ dependencies = [
 
 [[package]]
 name = "procodile-cli"
-version = "0.3.5"
+version = "0.3.6"
 dependencies = [
  "clap",
  "ctrlc",
