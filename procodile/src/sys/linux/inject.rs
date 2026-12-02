@@ -988,11 +988,11 @@ mod x86_64 {
                         .symbols()
                         .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e.to_string()))?;
                     let dynsyms: Vec<_> = symbols.iter().filter(|s| s.dynamic).collect();
-                    if let Some(sym) = dynsyms.get(r.symbol as usize) {
-                        if let Some(addr) = resolve_local_symbol(sym.name) {
-                            let dst = (r.offset + delta) as *mut u64;
-                            unsafe { dst.write_unaligned(addr) };
-                        }
+                    if let Some(sym) = dynsyms.get(r.symbol as usize)
+                        && let Some(addr) = resolve_local_symbol(sym.name)
+                    {
+                        let dst = (r.offset + delta) as *mut u64;
+                        unsafe { dst.write_unaligned(addr) };
                     }
                 }
             }
